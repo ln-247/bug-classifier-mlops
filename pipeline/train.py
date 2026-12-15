@@ -3,13 +3,15 @@ from pathlib import Path
 import pandas as pd
 
 from sklearn.pipeline import Pipeline
+from sklearn.base import clone
+
+from sklearn.preprocessing import FunctionTransformer
 
 from sklearn.feature_extraction.text import TfidfVectorizer, CountVectorizer
 from sklearn.linear_model import LogisticRegression
 
-from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.metrics import f1_score
 
-from sklearn.model_selection import train_test_split
 from sklearn.model_selection import StratifiedKFold
 
 # Импорт датасетов
@@ -19,8 +21,56 @@ train = pd.read_csv(DATA_DIR / "bug_reports_train.csv")
 test = pd.read_csv(DATA_DIR / "bug_reports_test.csv")
 
 # Разделение данных на признаки и целевую переменную
-X = train.drop(columns=["label"])
+X = train["text"]
 y = train["label"]
-test_X = test.drop(columns=["label"])
+test_X = test["text"]
 test_y = test["label"]
 
+# Предобработка текста
+def preprocess_text(texts):
+    return [text.lower().replace("ё", "е") for text in texts]
+
+# Формирование фолдов для кросс-валидации
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+folds = list(cv.split(X, y))
+
+# Baseline: CountVectorizer + LogisticRegression
+count_vectorizer = CountVectorizer()
+model_count = LogisticRegression(max_iter=1000)
+pipeline_count = Pipeline(steps=[
+    ('preprocessing', FunctionTransformer(preprocess_text)),
+    ('count_vectorizer', count_vectorizer),
+    ('model', model_count)
+])
+
+# TfidfVectorizer + LogisticRegression
+tfidf_vectorizer = TfidfVectorizer()
+model_tfidf = LogisticRegression(max_iter=1000)
+pipeline_tfidf = Pipeline(steps=[
+    ('preprocessing', FunctionTransformer(preprocess_text)),
+    ('tfidf_vectorizer', tfidf_vectorizer),
+    ('model', model_tfidf)
+])
+
+def run_cv(pipeline, X, y, folds):
+    cv_rows, fitted_models = [], []
+
+    for fold, (train_idx, val_idx) in enumerate(folds, start=1):
+        model = clone(pipeline)
+        model.fit(X.iloc[train_idx],y.iloc[train_idx])
+        y_pred = model.predict(X.iloc[val_idx])
+        fold_f1 = f1_score(y.iloc[val_idx],y_pred, average='macro')
+        cv_rows.append({'fold': fold, 'val_f1': fold_f1})
+        fitted_models.append(model)
+
+    return pd.DataFrame(cv_rows), fitted_models
+
+if __name__ == "__main__":
+    cv_results_count, fitted_models_count = run_cv(pipeline_count, X, y, folds)
+    cv_results_tfidf, fitted_models_tfidf = run_cv(pipeline_tfidf, X, y, folds)
+
+    print("CountVectorizer")
+    print(cv_results_count["val_f1"].agg(["mean", "std"]))
+
+    print("TfidfVectorizer")
+    print(cv_results_tfidf["val_f1"].agg(["mean", "std"]))
