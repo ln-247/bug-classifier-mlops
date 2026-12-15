@@ -20,6 +20,9 @@ DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 train = pd.read_csv(DATA_DIR / "bug_reports_train.csv")
 test = pd.read_csv(DATA_DIR / "bug_reports_test.csv")
 
+# Порог качества до проверки на тестовых данных
+MIN_MACRO_F1 = 0.60
+
 # Разделение данных на признаки и целевую переменную
 X = train["text"]
 y = train["label"]
@@ -52,6 +55,15 @@ pipeline_tfidf = Pipeline(steps=[
     ('model', model_tfidf)
 ])
 
+# TfidfVectorizer c n-grams + LogisticRegression
+tfidf_vectorizer_ngram = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5))
+model_tfidf_ngram = LogisticRegression(max_iter=1000)
+pipeline_tfidf_ngram = Pipeline(steps=[
+    ('preprocessing', FunctionTransformer(preprocess_text)),
+    ('tfidf_vectorizer', tfidf_vectorizer_ngram),
+    ('model', model_tfidf_ngram)
+])
+
 def run_cv(pipeline, X, y, folds):
     cv_rows, fitted_models = [], []
 
@@ -65,12 +77,44 @@ def run_cv(pipeline, X, y, folds):
 
     return pd.DataFrame(cv_rows), fitted_models
 
+def evaluate_model(pipeline, X, y):
+    y_pred = pipeline.predict(X)
+    macro_f1 = f1_score(y, y_pred, average="macro")
+
+    return y_pred, macro_f1
+
 if __name__ == "__main__":
     cv_results_count, fitted_models_count = run_cv(pipeline_count, X, y, folds)
     cv_results_tfidf, fitted_models_tfidf = run_cv(pipeline_tfidf, X, y, folds)
+    cv_results_tfidf_ngram, fitted_models_tfidf_ngram = run_cv(pipeline_tfidf_ngram, X, y, folds)
 
     print("CountVectorizer")
     print(cv_results_count["val_f1"].agg(["mean", "std"]))
 
     print("TfidfVectorizer")
     print(cv_results_tfidf["val_f1"].agg(["mean", "std"]))
+
+    print("TfidfVectorizer c n-grams")
+    print(cv_results_tfidf_ngram["val_f1"].agg(["mean", "std"]))
+
+    # Обучение моделей на полной тренировочной выборке
+    pipeline_count.fit(X, y)
+    pipeline_tfidf.fit(X, y)
+    pipeline_tfidf_ngram.fit(X, y)
+
+    # Оценка моделей на тестовой выборке
+    y_pred_count, f1_count = evaluate_model(pipeline_count, test_X, test_y)
+    y_pred_tfidf, f1_tfidf = evaluate_model(pipeline_tfidf, test_X, test_y)
+    y_pred_tfidf_ngram, f1_tfidf_ngram = evaluate_model(pipeline_tfidf_ngram, test_X, test_y)
+
+    print("CountVectorizer на тестовой выборке")
+    print(f"Macro-F1: {f1_count:.3f}")
+
+    print("TfidfVectorizer на тестовой выборке")
+    print(f"Macro-F1: {f1_tfidf:.3f}")
+
+    print("TfidfVectorizer c n-grams на тестовой выборке")
+    print(f"Macro-F1: {f1_tfidf_ngram:.3f}")
+
+
+
