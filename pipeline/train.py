@@ -11,6 +11,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer, CountVectorizer
 from sklearn.linear_model import LogisticRegression
 
 from sklearn.metrics import f1_score
+from sklearn.metrics import confusion_matrix, classification_report
 
 from sklearn.model_selection import StratifiedKFold
 
@@ -97,10 +98,12 @@ if __name__ == "__main__":
     print("TfidfVectorizer c n-grams")
     print(cv_results_tfidf_ngram["val_f1"].agg(["mean", "std"]))
 
+
     # Обучение моделей на полной тренировочной выборке
     pipeline_count.fit(X, y)
     pipeline_tfidf.fit(X, y)
     pipeline_tfidf_ngram.fit(X, y)
+
 
     # Оценка моделей на тестовой выборке
     y_pred_count, f1_count = evaluate_model(pipeline_count, test_X, test_y)
@@ -115,6 +118,23 @@ if __name__ == "__main__":
 
     print("TfidfVectorizer c n-grams на тестовой выборке")
     print(f"Macro-F1: {f1_tfidf_ngram:.3f}")
+
+
+    # Анализ качества лучшей модели
+    print("Отчет классификации:")
+    print(classification_report(test_y, y_pred_tfidf_ngram))
+
+    print("Матрица ошибок:")
+    print(confusion_matrix(test_y, y_pred_tfidf_ngram))
+
+
+    # Анализ ошибочных предсказаний
+    errors = test.copy()
+    errors["predicted_label"] = y_pred_tfidf_ngram
+    errors = errors[errors["label"] != errors["predicted_label"]]
+
+    print("Ошибочные предсказания:")
+    print(errors.to_string(index=False))
 
 
 
