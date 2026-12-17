@@ -4,6 +4,7 @@ import pandas as pd
 from sklearn.metrics import f1_score
 
 from pipeline.validation import validate_text
+from pipeline.quality_gate import quality_gate
 
 from pipeline.train import (DATA_DIR, X, y, pipeline_count, pipeline_tfidf_ngram)
 
