@@ -39,11 +39,12 @@ def evaluate_cases(model, cases):
     return pd.DataFrame(results)
 
 def calculate_metrics(results):
-    valid = results[results["expected_status"] == 200]
-    invalid = results[results["expected_status"] == 422]
+    valid = results[results["expected_status"] == 200] #сообщения которые модель должна классифицировать
+    invalid = results[results["expected_status"] == 422]#сообщения, которые модель должна отклонить
+    macro_f1 = f1_score(valid["expected_label"], valid["predicted_label"], average="macro")
 
     return {
-        "macro_f1": f1_score(valid["expected_label"], valid["predicted_label"], average="macro"),
+        "macro_f1": macro_f1,
         "valid_acceptance_rate": valid["status_ok"].mean(),
         "invalid_rejection_rate": invalid["status_ok"].mean()
     }
