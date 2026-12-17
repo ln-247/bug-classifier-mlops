@@ -8,20 +8,20 @@ from pipeline.validation import validate_text
 from pipeline.train import (DATA_DIR, X, y, pipeline_count, pipeline_tfidf_ngram)
 
 
-# Загрузка проверочного набора
+# Загрузим проверочный набор сообщений
 def load_eval_cases():
     with open(DATA_DIR / "eval_cases.jsonl", encoding="utf-8") as file:
         return [json.loads(line) for line in file]
 
-# Оценивание модели
+# Проверка модели на eval-наборе
 def evaluate_cases(model, cases):
     results = []
-
     for case in cases:
         predicted_label = None
         try:
             text = validate_text(case["text"])
         except ValueError:
+            predicted_label = None
             status = 422
         else:
             predicted_label = model.predict([text])[0]
@@ -38,19 +38,12 @@ def evaluate_cases(model, cases):
         })
     return pd.DataFrame(results)
 
-# Расчёт метрик
 def calculate_metrics(results):
-    valid = results[results["expected_status"] == 200] #сообщения которые модель должна классифицировать
-    invalid = results[results["expected_status"] == 422] #сообщения, которые модель должна отклонить
-
-    macro_f1 = f1_score(
-        valid["expected_label"],
-        valid["predicted_label"].fillna("rejected"),
-        labels=valid["expected_label"].unique(),
-        average="macro")
+    valid = results[results["expected_status"] == 200]
+    invalid = results[results["expected_status"] == 422]
 
     return {
-        "macro_f1": macro_f1,
+        "macro_f1": f1_score(valid["expected_label"], valid["predicted_label"], average="macro"),
         "valid_acceptance_rate": valid["status_ok"].mean(),
         "invalid_rejection_rate": invalid["status_ok"].mean()
     }
