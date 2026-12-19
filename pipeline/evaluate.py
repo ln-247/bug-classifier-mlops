@@ -1,4 +1,7 @@
 import json
+import mlflow
+import hashlib
+import subprocess
 
 import pandas as pd
 from sklearn.metrics import f1_score
@@ -6,7 +9,7 @@ from sklearn.metrics import f1_score
 from pipeline.validation import validate_text
 from pipeline.quality_gate import quality_gate
 
-from pipeline.train import (DATA_DIR, X, y, pipeline_count, pipeline_tfidf_ngram)
+from pipeline.train import (DATA_DIR, X, y, pipeline_count, pipeline_tfidf_ngram, MIN_MACRO_F1)
 
 
 # Загрузим проверочный набор сообщений
@@ -51,7 +54,12 @@ def calculate_metrics(results):
     }
 
 if __name__ == "__main__":
+    mlflow.set_experiment("bug-classifier")
+
     cases = load_eval_cases()
+    eval_path = DATA_DIR / "eval_cases.jsonl"
+    git_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() #текущая версия кода
+    eval_version = hashlib.sha256(eval_path.read_bytes()).hexdigest()#текущая версия eval-набора
 
     models = {
         "baseline": pipeline_count,
@@ -59,16 +67,31 @@ if __name__ == "__main__":
     }
 
     for name, model in models.items():
-        model.fit(X, y)
-        results = evaluate_cases(model, cases)
-        metrics = calculate_metrics(results)
+        with mlflow.start_run(run_name=name) as run:
+            model.fit(X, y)
 
-        print(name)
-        print(results.to_string(index=False))
-        print(metrics)
+            results = evaluate_cases(model, cases)
+            metrics = calculate_metrics(results)
+            passed = quality_gate(metrics)
+            gate_status = "PASSED" if passed else "FAILED"
 
-        passed = quality_gate(metrics)
-        print("Quality gate:", "PASSED" if passed else "FAILED")
+            mlflow.log_params({
+                    "vectorizer": str(model[1]),
+                    "classifier": str(model[2]),
+                    "min_macro_f1": MIN_MACRO_F1})
+            mlflow.log_metrics(metrics)
+
+            mlflow.set_tags({
+                    "git_commit": git_commit,
+                    "eval_version": eval_version,
+                    "quality_gate": gate_status })
+            mlflow.log_artifact(str(eval_path))
+            mlflow.log_text(results.to_csv(index=False), "results.csv")
+
+            print(name, "Run ID:", run.info.run_id)
+            print(results.to_string(index=False))
+            print(metrics)
+            print("Quality gate:", gate_status)
 
         if name =="candidate" and not passed:
             raise SystemExit(1)
