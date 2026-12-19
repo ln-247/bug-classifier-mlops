@@ -6,3 +6,8 @@ venv/
 env/
 Thumbs.db
 .vscode/
+
+# MLflow
+mlruns/
+mlartifacts/
+mlflow.db*

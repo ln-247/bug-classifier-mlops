@@ -66,3 +66,13 @@ if __name__ == "__main__":
         print(name)
         print(results.to_string(index=False))
         print(metrics)
+
+        passed = quality_gate(metrics)
+        print("Quality gate:", "PASSED" if passed else "FAILED")
+
+        if name =="candidate" and not passed:
+            raise SystemExit(1)
+
+        
+
+        
