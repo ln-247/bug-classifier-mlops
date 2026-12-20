@@ -15,28 +15,16 @@ from sklearn.metrics import confusion_matrix, classification_report
 
 from sklearn.model_selection import StratifiedKFold
 
-# Импорт датасетов
+# Папка с датасетами
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-
-train = pd.read_csv(DATA_DIR / "bug_reports_train.csv")
-test = pd.read_csv(DATA_DIR / "bug_reports_test.csv")
 
 # Порог качества до проверки на тестовых данных
 MIN_MACRO_F1 = 0.60
-
-# Разделение данных на признаки и целевую переменную
-X = train["text"]
-y = train["label"]
-test_X = test["text"]
-test_y = test["label"]
 
 # Предобработка текста
 def preprocess_text(texts):
     return [text.lower().replace("ё", "е") for text in texts]
 
-# Формирование фолдов для кросс-валидации
-cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
-folds = list(cv.split(X, y))
 
 # Baseline: CountVectorizer + LogisticRegression
 count_vectorizer = CountVectorizer()
@@ -85,6 +73,19 @@ def evaluate_model(pipeline, X, y):
     return y_pred, macro_f1
 
 if __name__ == "__main__":
+    train = pd.read_csv(DATA_DIR / "bug_reports_train.csv")
+    test = pd.read_csv(DATA_DIR / "bug_reports_test.csv")
+
+    # Разделение данных на признаки и целевую переменную
+    X = train["text"]
+    y = train["label"]
+    test_X = test["text"]
+    test_y = test["label"]
+
+    # Формирование фолдов для кросс-валидации
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    folds = list(cv.split(X, y))
+
     cv_results_count, fitted_models_count = run_cv(pipeline_count, X, y, folds)
     cv_results_tfidf, fitted_models_tfidf = run_cv(pipeline_tfidf, X, y, folds)
     cv_results_tfidf_ngram, fitted_models_tfidf_ngram = run_cv(pipeline_tfidf_ngram, X, y, folds)

@@ -4,12 +4,14 @@ import hashlib
 import subprocess
 
 import pandas as pd
+
 from sklearn.metrics import f1_score
+from sklearn.base import clone
 
 from pipeline.validation import validate_text
 from pipeline.quality_gate import quality_gate
 
-from pipeline.train import (DATA_DIR, X, y, pipeline_count, pipeline_tfidf_ngram, MIN_MACRO_F1)
+from pipeline.train import (DATA_DIR, pipeline_count, pipeline_tfidf_ngram)
 
 
 # Загрузим проверочный набор сообщений
