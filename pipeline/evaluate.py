@@ -11,13 +11,13 @@ from sklearn.base import clone
 from pipeline.validation import validate_text
 from pipeline.quality_gate import quality_gate
 
-from pipeline.train import (DATA_DIR, pipeline_count, pipeline_tfidf_ngram)
+from pipeline.train import (DATA_DIR, MIN_MACRO_F1,pipeline_count, pipeline_tfidf_ngram)
 
 
 # Загрузим проверочный набор сообщений
-def load_eval_cases():
-    with open(DATA_DIR / "eval_cases.jsonl", encoding="utf-8") as file:
-        return [json.loads(line) for line in file]
+def load_eval_cases(data_dir=DATA_DIR):
+    with open(data_dir / "eval_cases.jsonl", encoding="utf-8") as file:
+        return [json.loads(line) for line in file if line.strip()] #позволяет пропускать пустые строки в файле
 
 # Проверка модели на eval-наборе
 def evaluate_cases(model, cases):
@@ -27,7 +27,6 @@ def evaluate_cases(model, cases):
         try:
             text = validate_text(case["text"])
         except ValueError:
-            predicted_label = None
             status = 422
         else:
             predicted_label = model.predict([text])[0]
@@ -55,22 +54,35 @@ def calculate_metrics(results):
         "invalid_rejection_rate": invalid["status_ok"].mean()
     }
 
-if __name__ == "__main__":
+def make_candidate(variant):
+    candidate = clone(pipeline_tfidf_ngram)
+    if variant == "weak": #создаем слабую модель, для демонстрации отказа публикации модели
+        candidate.set_params(tfidf_vectorizer__max_features=10)#ограничиваем словарь векторизатора десятью признаками
+    return candidate
+
+def evaluate_models(data_dir=DATA_DIR, variant="normal", run_id="local"):
     mlflow.set_experiment("bug-classifier")
 
-    cases = load_eval_cases()
-    eval_path = DATA_DIR / "eval_cases.jsonl"
+    train_path = data_dir / "bug_reports_train.csv"
+    eval_path = data_dir / "eval_cases.jsonl"
+
+    train = pd.read_csv(train_path)
+    cases = load_eval_cases(data_dir)
+
     git_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() #текущая версия кода
     eval_version = hashlib.sha256(eval_path.read_bytes()).hexdigest()#текущая версия eval-набора
+    train_version = hashlib.sha256(train_path.read_bytes()).hexdigest()#версия тренировочного набора
+
+    report = {}
 
     models = {
-        "baseline": pipeline_count,
-        "candidate": pipeline_tfidf_ngram
+        "baseline": clone(pipeline_count),
+        "candidate": make_candidate(variant)
     }
 
     for name, model in models.items():
         with mlflow.start_run(run_name=name) as run:
-            model.fit(X, y)
+            model.fit(train["text"], train["label"])
 
             results = evaluate_cases(model, cases)
             metrics = calculate_metrics(results)
@@ -85,18 +97,42 @@ if __name__ == "__main__":
 
             mlflow.set_tags({
                     "git_commit": git_commit,
+                    "train_version": train_version,
                     "eval_version": eval_version,
+                    "pipeline_run": run_id,
+                    "variant": variant if name == "candidate" else "baseline",
                     "quality_gate": gate_status })
             mlflow.log_artifact(str(eval_path))
             mlflow.log_text(results.to_csv(index=False), "results.csv")
+
+            if name == "candidate":
+                mlflow.sklearn.log_model(
+                    sk_model=model, #обученный sklearn pipeline
+                    name="classifier",
+                    code_paths=["pipeline"],
+                    pip_requirements="requirements.txt",
+                    skops_trusted_types=["pipeline.train.preprocess_text"] #разрешаем использование функции предобработки текста
+                )
+            report[name] = {
+                "run_id": run.info.run_id,
+                "metrics": metrics
+            }
 
             print(name, "Run ID:", run.info.run_id)
             print(results.to_string(index=False))
             print(metrics)
             print("Quality gate:", gate_status)
 
-        if name =="candidate" and not passed:
-            raise SystemExit(1)
+    return report
+
+if __name__ == "__main__":
+    report = evaluate_models()
+    passed = quality_gate(report["candidate"]["metrics"])
+
+    print("Quality gate:", "PASSED" if passed else "FAILED")
+
+    if not passed:
+        raise SystemExit(1)
 
         
 
