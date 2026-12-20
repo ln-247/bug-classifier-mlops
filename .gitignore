@@ -11,3 +11,4 @@ Thumbs.db
 mlruns/
 mlartifacts/
 mlflow.db*
+artifacts/runs/

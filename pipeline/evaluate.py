@@ -1,5 +1,6 @@
 import json
 import mlflow
+import mlflow.sklearn
 import hashlib
 import subprocess
 
@@ -54,13 +55,12 @@ def calculate_metrics(results):
         "invalid_rejection_rate": invalid["status_ok"].mean()
     }
 
-def make_candidate(variant):
+def make_candidate(max_features=None):#None - отсутствие ограничения на размер словаря, положительное число - макс. количество признаков
     candidate = clone(pipeline_tfidf_ngram)
-    if variant == "weak": #создаем слабую модель, для демонстрации отказа публикации модели
-        candidate.set_params(tfidf_vectorizer__max_features=10)#ограничиваем словарь векторизатора десятью признаками
+    candidate.set_params(tfidf_vectorizer__max_features=max_features)
     return candidate
 
-def evaluate_models(data_dir=DATA_DIR, variant="normal", run_id="local"):
+def evaluate_models(data_dir=DATA_DIR, max_features=None, run_id="local"):
     mlflow.set_experiment("bug-classifier")
 
     train_path = data_dir / "bug_reports_train.csv"
@@ -77,7 +77,7 @@ def evaluate_models(data_dir=DATA_DIR, variant="normal", run_id="local"):
 
     models = {
         "baseline": clone(pipeline_count),
-        "candidate": make_candidate(variant)
+        "candidate": make_candidate(max_features)
     }
 
     for name, model in models.items():
@@ -92,6 +92,7 @@ def evaluate_models(data_dir=DATA_DIR, variant="normal", run_id="local"):
             mlflow.log_params({
                     "vectorizer": str(model[1]),
                     "classifier": str(model[2]),
+                    "max_features": str(model[1].max_features),
                     "min_macro_f1": MIN_MACRO_F1})
             mlflow.log_metrics(metrics)
 
@@ -100,7 +101,6 @@ def evaluate_models(data_dir=DATA_DIR, variant="normal", run_id="local"):
                     "train_version": train_version,
                     "eval_version": eval_version,
                     "pipeline_run": run_id,
-                    "variant": variant if name == "candidate" else "baseline",
                     "quality_gate": gate_status })
             mlflow.log_artifact(str(eval_path))
             mlflow.log_text(results.to_csv(index=False), "results.csv")
