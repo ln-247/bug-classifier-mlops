@@ -112,6 +112,7 @@ check_bug_api() {
     -H 'Content-Type: application/json' \
     -d '{"text":"На кнопке обрезан текст"}'
 }
+
 check_bug_api
 curl -i http://127.0.0.1:8000/predict \
   -H 'Content-Type: application/json' -d '{"text":"   "}'
