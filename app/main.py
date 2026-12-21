@@ -7,6 +7,7 @@ from pathlib import Path
 
 import skops.io
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from pydantic import BaseModel, Field, field_validator
 from uuid import uuid4
@@ -21,6 +22,32 @@ async def lifespan(app):
     yield
 
 app = FastAPI(title="Классификатор баг-репортов",lifespan=lifespan)
+
+# Логирование запросов
+@app.middleware("http")
+async def log_request(request: Request, call_next):
+    start = perf_counter()
+    release = request.app.state.release
+    log = {
+        "request_id": uuid4().hex,
+        "version": release["version"],
+        "run_id": release["run_id"]
+    }
+    request.state.log = log
+
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        log["error"] = type(exc).__name__
+        response = JSONResponse({"detail": "Ошибка сервиса"}, status_code=500)
+
+    response.headers["X-Request-ID"] = log["request_id"]
+    log["route"] = getattr(request.scope.get("route"), "path", None)
+    log["status"] = response.status_code
+    log["duration_ms"] = round((perf_counter() - start) * 1000, 3)
+
+    print(json.dumps(log), flush=True)
+    return response
 
 # Проверка работоспособности сервиса
 @app.get("/health")
@@ -65,9 +92,12 @@ def load_model():
 
 @app.post("/predict", response_model=Prediction)
 def predict(report: BugReport, request: Request):
-    request_id = uuid4().hex
+    log = request.state.log
+    log["input_chars"] = len(report.text)
     start = perf_counter()
     label = str(request.app.state.model.predict([report.text])[0])
-    inference_ms = (perf_counter()-start)*1000
-    print("Время предсказания, мс:", inference_ms)
-    return Prediction(label=label, version=request.app.state.release["version"],request_id=request_id)
+
+    log["inference_ms"] = round((perf_counter()-start)*1000, 3)
+    log["label"] = label
+
+    return Prediction(label=label, version=log["version"], request_id=log["request_id"])

@@ -54,17 +54,16 @@ pipeline_tfidf_ngram = Pipeline(steps=[
 ])
 
 def run_cv(pipeline, X, y, folds):
-    cv_rows, fitted_models = [], []
+    cv_rows = []
 
     for fold, (train_idx, val_idx) in enumerate(folds, start=1):
         model = clone(pipeline)
-        model.fit(X.iloc[train_idx],y.iloc[train_idx])
+        model.fit(X.iloc[train_idx], y.iloc[train_idx])
         y_pred = model.predict(X.iloc[val_idx])
-        fold_f1 = f1_score(y.iloc[val_idx],y_pred, average='macro')
-        cv_rows.append({'fold': fold, 'val_f1': fold_f1})
-        fitted_models.append(model)
+        fold_f1 = f1_score(y.iloc[val_idx], y_pred, average="macro")
+        cv_rows.append({"fold": fold, "val_f1": fold_f1})
 
-    return pd.DataFrame(cv_rows), fitted_models
+    return pd.DataFrame(cv_rows)
 
 def evaluate_model(pipeline, X, y):
     y_pred = pipeline.predict(X)
@@ -86,9 +85,9 @@ if __name__ == "__main__":
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     folds = list(cv.split(X, y))
 
-    cv_results_count, fitted_models_count = run_cv(pipeline_count, X, y, folds)
-    cv_results_tfidf, fitted_models_tfidf = run_cv(pipeline_tfidf, X, y, folds)
-    cv_results_tfidf_ngram, fitted_models_tfidf_ngram = run_cv(pipeline_tfidf_ngram, X, y, folds)
+    cv_results_count = run_cv(pipeline_count, X, y, folds)
+    cv_results_tfidf = run_cv(pipeline_tfidf, X, y, folds)
+    cv_results_tfidf_ngram = run_cv(pipeline_tfidf_ngram, X, y, folds)
 
     print("CountVectorizer")
     print(cv_results_count["val_f1"].agg(["mean", "std"]))

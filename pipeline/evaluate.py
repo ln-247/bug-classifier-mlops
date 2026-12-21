@@ -127,11 +127,8 @@ def evaluate_models(data_dir=DATA_DIR, max_features=None, run_id="local"):
 
 if __name__ == "__main__":
     report = evaluate_models()
-    passed = quality_gate(report["candidate"]["metrics"])
 
-    print("Quality gate:", "PASSED" if passed else "FAILED")
-
-    if not passed:
+    if not quality_gate(report["candidate"]["metrics"]):
         raise SystemExit(1)
 
         
