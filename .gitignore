@@ -12,3 +12,7 @@ mlruns/
 mlartifacts/
 mlflow.db*
 artifacts/runs/
+
+artifacts/models/
+.env
+*.log
