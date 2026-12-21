@@ -1,0 +1,18 @@
+[
+  {
+    "version":2,
+    "status":200,
+    "requests":4,
+    "mean_duration_ms":12.122,
+    "mean_inference_ms":6.453,
+    "mean_input_chars":32.0
+  },
+  {
+    "version":2,
+    "status":422,
+    "requests":2,
+    "mean_duration_ms":1.346,
+    "mean_inference_ms":null,
+    "mean_input_chars":null
+  }
+]
