@@ -1,0 +1,7 @@
+INFO:     Started server process [1]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+{"request_id": "07ebb2382e524bf3bfaa3afd443acf60", "version": "1", "run_id": "9c0900725c8644d58fae82832d447334", "route": "/health", "status": 200, "duration_ms": 4.409}
+{"request_id": "09c03ba651504520ab4f440d4662956f", "version": "1", "run_id": "9c0900725c8644d58fae82832d447334", "route": "/version", "status": 200, "duration_ms": 2.203}
+{"request_id": "84b2deb58e3c4afe96d91e7a14e317e7", "version": "1", "run_id": "9c0900725c8644d58fae82832d447334", "input_chars": 23, "inference_ms": 7.352, "label": "interface", "route": "/predict", "status": 200, "duration_ms": 10.117}
